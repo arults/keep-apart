@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "keep-apart",
+  "title": "Keep Apart",
+  "description": "Each day, one line keeps the two sides apart.",
+  "post": {
+    "dir": "site",
+    "entrypoints": {
+      "default": { "entry": "index.html" }
+    }
+  }
+}

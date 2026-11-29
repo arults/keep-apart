@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>Keep Apart</title>
+    <meta name="description" content="Each day, one line keeps the two sides apart." />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Keep Apart</h1>
+        <p class="tag">Each day, one line keeps the two sides apart.</p>
+      </header>
+
+      <p class="when" id="when"></p>
+      <div class="row">
+        <button type="button" class="chip" id="today" aria-pressed="true">Today</button>
+        <button type="button" class="chip" id="practice">Try another</button>
+        <button type="button" class="text" id="clear">Clear the line</button>
+      </div>
+
+      <section class="stage" aria-live="polite">
+        <p class="hero" id="hero">—</p>
+        <p class="line" id="line">Drag a line across the field.</p>
+        <div class="field-wrap" id="field-wrap">
+          <svg
+            id="field"
+            viewBox="0 0 100 62"
+            role="img"
+            aria-label="Today's field. Drag to draw a straight line."
+          >
+            <rect class="ground" x="0" y="0" width="100" height="62" rx="3.2"></rect>
+            <g id="sides"></g>
+            <g id="tokens"></g>
+            <line id="fence" x1="0" y1="0" x2="0" y2="0" hidden></line>
+          </svg>
+        </div>
+      </section>
+
+      <p class="honest">
+        This is a local preview, not a published Reddit app. Today's field follows the UTC day.
+      </p>
+      <p class="honest"><a href="./demo.mp4">Watch the official run</a></p>
+    </main>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

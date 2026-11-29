@@ -1,0 +1,349 @@
+/**
+ * Keep Apart — one straight line must keep two sides apart.
+ * Status comes from the geometry, not from a guess.
+ */
+
+export const FIELD = { width: 100, height: 62, margin: 8 };
+export const TOKEN_RADIUS = 2.15;
+export const ON_LINE = 0.16; // a token this close to the line is not apart
+
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function utcDateString(date = new Date()) {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function addUtcDays(iso, days) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return utcDateString(dt);
+}
+
+export function seedFromKey(key) {
+  let h = 2166136261;
+  const s = String(key);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function dot(ax, ay, bx, by) {
+  return ax * bx + ay * by;
+}
+
+function len(x, y) {
+  return Math.hypot(x, y);
+}
+
+function normalize(x, y) {
+  const l = len(x, y) || 1;
+  return [x / l, y / l];
+}
+
+export function lineFromPoints(a, b) {
+  return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+}
+
+/** Signed distance from point p to the infinite line through a-b. */
+export function signedDistance(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l = len(dx, dy);
+  if (l < 1e-9) return Infinity;
+  return ((p.x - a.x) * dy - (p.y - a.y) * dx) / l;
+}
+
+/**
+ * Count how many tokens are on the wrong side or on the line.
+ * The two orientations of the line are tried; the better one is kept.
+ */
+export function scoreLine(tokens, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (len(dx, dy) < 0.8) {
+    return {
+      mixed: tokens.length,
+      onLine: 0,
+      sides: [],
+      ok: false,
+      reason: "draw a longer line",
+    };
+  }
+
+  const sides = tokens.map((t) => {
+    const d = signedDistance(t, a, b);
+    const onLine = Math.abs(d) <= ON_LINE + t.r * 0.15;
+    return { id: t.id, group: t.group, d, onLine };
+  });
+
+  function mixedIf(aPositive) {
+    let mixed = 0;
+    let onLine = 0;
+    for (const s of sides) {
+      if (s.onLine) {
+        mixed += 1;
+        onLine += 1;
+        continue;
+      }
+      const isASide = aPositive ? s.d > 0 : s.d < 0;
+      const shouldBeA = s.group === "a";
+      if (isASide !== shouldBeA) mixed += 1;
+    }
+    return { mixed, onLine };
+  }
+
+  const left = mixedIf(true);
+  const right = mixedIf(false);
+  const best = left.mixed <= right.mixed ? left : right;
+  return {
+    mixed: best.mixed,
+    onLine: best.onLine,
+    sides,
+    ok: best.mixed === 0,
+    reason: best.mixed === 0 ? "all apart" : "",
+  };
+}
+
+export function summarizeScore(score) {
+  if (!score || score.reason === "draw a longer line") {
+    return { hero: "—", line: "Draw a line across the field.", tone: "idle" };
+  }
+  if (score.ok) {
+    return { hero: "All apart", line: "The two sides are apart.", tone: "clear" };
+  }
+  const n = score.mixed;
+  return {
+    hero: String(n),
+    line: n === 1 ? "still mixed" : "still mixed",
+    tone: "mixed",
+  };
+}
+
+function inBounds(x, y, r) {
+  return (
+    x >= FIELD.margin + r &&
+    y >= FIELD.margin + r &&
+    x <= FIELD.width - FIELD.margin - r &&
+    y <= FIELD.height - FIELD.margin - r
+  );
+}
+
+function farEnough(x, y, placed, minDist) {
+  for (const p of placed) {
+    if (Math.hypot(x - p.x, y - p.y) < minDist) return false;
+  }
+  return true;
+}
+
+/**
+ * Build a daily (or practice) pasture that is linearly separable,
+ * with a tight corridor so the line has to go through the gap.
+ */
+export function generatePasture(key, options = {}) {
+  const seed = typeof key === "number" ? key >>> 0 : seedFromKey(String(key));
+  const rand = mulberry32(seed);
+  const attempts = options.attempts ?? 80;
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const local = mulberry32((seed + attempt * 9973) >>> 0);
+    const pasture = tryGenerate(local, seed, attempt);
+    if (pasture) return pasture;
+  }
+
+  // Last-resort easy but still solvable pasture (should be rare).
+  return fallbackPasture(seed);
+}
+
+function tryGenerate(rand, seed, attempt) {
+  const angle = rand() * Math.PI;
+  const nx = Math.cos(angle);
+  const ny = Math.sin(angle);
+  const tx = -ny;
+  const ty = nx;
+
+  const cx = FIELD.width / 2 + (rand() - 0.5) * 10;
+  const cy = FIELD.height / 2 + (rand() - 0.5) * 6;
+  // Tight gap, in field units. Slightly tighter on later days' attempts? keep steady.
+  const gap = 5.6 + rand() * 2.2;
+  const half = gap / 2;
+  const alongSpan = 28 + rand() * 10;
+  const countA = 6 + Math.floor(rand() * 3); // 6-8
+  const countB = 6 + Math.floor(rand() * 3);
+
+  const tokens = [];
+  const r = TOKEN_RADIUS;
+  const minDist = r * 2.6;
+
+  function placeGroup(group, sign, count) {
+    let guards = 0;
+    while (tokens.filter((t) => t.group === group).length < count) {
+      guards += 1;
+      if (guards > 400) return false;
+      const along = (rand() - 0.5) * 2 * alongSpan;
+      // Most tokens sit close to the corridor; a few sit farther back.
+      const extra = rand() < 0.7 ? rand() * 6.5 : 6.5 + rand() * 10;
+      const dist = half + r + 0.35 + extra;
+      const x = cx + tx * along + nx * sign * dist;
+      const y = cy + ty * along + ny * sign * dist;
+      if (!inBounds(x, y, r)) continue;
+      if (!farEnough(x, y, tokens, minDist)) continue;
+      tokens.push({
+        id: `${group}${tokens.filter((t) => t.group === group).length}`,
+        group,
+        x,
+        y,
+        r,
+      });
+    }
+    return true;
+  }
+
+  if (!placeGroup("a", 1, countA)) return null;
+  if (!placeGroup("b", -1, countB)) return null;
+
+  const separator = {
+    x1: cx - tx * 80,
+    y1: cy - ty * 80,
+    x2: cx + tx * 80,
+    y2: cy + ty * 80,
+    nx,
+    ny,
+    cx,
+    cy,
+    gap,
+  };
+
+  const score = scoreLine(
+    tokens,
+    { x: separator.x1, y: separator.y1 },
+    { x: separator.x2, y: separator.y2 }
+  );
+  if (!score.ok) return null;
+
+  // Reject trivial pastures: the true corridor should be tight.
+  if (gap > 9.2) return null;
+
+  // Reject if a horizontal or vertical mid line already solves and the
+  // true line is very tilted — actually allow these; they are fair days.
+
+  return {
+    keySeed: seed,
+    attempt,
+    tokens,
+    separator,
+    field: { ...FIELD },
+  };
+}
+
+function fallbackPasture(seed) {
+  const tokens = [];
+  const r = TOKEN_RADIUS;
+  const cy = FIELD.height / 2;
+  for (let i = 0; i < 7; i++) {
+    const x = 18 + i * 10;
+    tokens.push({ id: `a${i}`, group: "a", x, y: cy - 8, r });
+    tokens.push({ id: `b${i}`, group: "b", x, y: cy + 8, r });
+  }
+  return {
+    keySeed: seed,
+    attempt: -1,
+    tokens,
+    separator: {
+      x1: 0,
+      y1: cy,
+      x2: FIELD.width,
+      y2: cy,
+      nx: 0,
+      ny: 1,
+      cx: FIELD.width / 2,
+      cy,
+      gap: 16,
+    },
+    field: { ...FIELD },
+    fallback: true,
+  };
+}
+
+export function todayKey(date = new Date()) {
+  return `keep-apart:${utcDateString(date)}`;
+}
+
+export function generateToday(date = new Date()) {
+  const iso = utcDateString(date);
+  const pasture = generatePasture(todayKey(date));
+  return { ...pasture, date: iso, practice: false };
+}
+
+export function generatePractice(seedText) {
+  const key = `keep-apart:practice:${seedText}`;
+  const pasture = generatePasture(key);
+  return { ...pasture, date: "", practice: true, practiceKey: String(seedText) };
+}
+
+/** Clip an infinite line to the field rectangle for drawing. */
+export function clipLineToField(a, b, field = FIELD) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return null;
+
+  const edges = [
+    { x1: 0, y1: 0, x2: field.width, y2: 0 },
+    { x1: field.width, y1: 0, x2: field.width, y2: field.height },
+    { x1: field.width, y1: field.height, x2: 0, y2: field.height },
+    { x1: 0, y1: field.height, x2: 0, y2: 0 },
+  ];
+
+  const hits = [];
+  for (const e of edges) {
+    const hit = segmentIntersection(a, b, { x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }, true);
+    if (hit) hits.push(hit);
+  }
+
+  // Dedup corners
+  const uniq = [];
+  for (const h of hits) {
+    if (!uniq.some((u) => Math.hypot(u.x - h.x, u.y - h.y) < 0.01)) uniq.push(h);
+  }
+  if (uniq.length < 2) return null;
+  // Furthest pair
+  let best = [uniq[0], uniq[1]];
+  let bestD = -1;
+  for (let i = 0; i < uniq.length; i++) {
+    for (let j = i + 1; j < uniq.length; j++) {
+      const d = Math.hypot(uniq[i].x - uniq[j].x, uniq[i].y - uniq[j].y);
+      if (d > bestD) {
+        bestD = d;
+        best = [uniq[i], uniq[j]];
+      }
+    }
+  }
+  return { x1: best[0].x, y1: best[0].y, x2: best[1].x, y2: best[1].y };
+}
+
+function segmentIntersection(a, b, c, d, infiniteAB) {
+  const r = { x: b.x - a.x, y: b.y - a.y };
+  const s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const qp = { x: c.x - a.x, y: c.y - a.y };
+  const t = (qp.x * s.y - qp.y * s.x) / den;
+  const u = (qp.x * r.y - qp.y * r.x) / den;
+  if (!infiniteAB && (t < -1e-9 || t > 1 + 1e-9)) return null;
+  if (u < -1e-9 || u > 1 + 1e-9) return null;
+  return { x: a.x + t * r.x, y: a.y + t * r.y };
+}

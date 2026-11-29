@@ -1,0 +1,9 @@
+{
+  "name": "keep-apart",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "site": "python3 -m http.server 8789 --directory site --bind 127.0.0.1"
+  }
+}
