@@ -12,8 +12,9 @@ The preview website is a local, playable first slice of the same daily field. It
 
 ## What is live
 
-- The generator, the line rule, the tests, and the playable preview website (if a public URL is listed in the contest pack).
+- The generator, the line rule, the tests, and the public playable preview: https://keepapart.vercel.app/
 - Today's field is the same for everyone on the same UTC day.
+- The source repository: https://github.com/arults/keep-apart
 
 ## What is not live
 
