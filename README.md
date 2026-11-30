@@ -27,10 +27,11 @@ The preview website is a local, playable first slice of the same daily field. It
 ## How the rule works
 
 1. The day's field is generated from the UTC date. "Try another" is practice, not today's field.
-2. Drag a straight line across the field. A very short scribble is not a line.
+2. Drag a straight line. Gold should sit on one side and teal on the other. A very short scribble is not a line.
 3. A token on the line is not apart.
 4. The two sides of the line can be assigned either way; the reading that leaves fewer tokens mixed is used.
-5. If any token is still mixed, the large result is that count and those tokens glow. If none are, it says "All apart" and the field itself splits: gold on one side, teal on the other.
+5. While the line is still wrong, the field shows a faint split and the mixed tokens glow. The large result is that count.
+6. When none are mixed, it says "All apart" and the field splits fully: gold on one side, teal on the other. That line stays until you clear it. Today's line stays in this browser until the next UTC day.
 
 ## Run the preview
 

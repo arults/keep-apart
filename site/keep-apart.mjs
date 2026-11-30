@@ -122,9 +122,46 @@ export function scoreLine(tokens, a, b) {
   };
 }
 
+/** A solved line stays put. A mixed line can be drawn over. */
+export function canDraw(score) {
+  return !(score && score.ok);
+}
+
+export const DAILY_LINE_KEY = "keep-apart-line";
+
+/** Remember one line for this UTC day. A later day does not read it. */
+export function packDailyLine(date, line) {
+  if (!date || !line) return null;
+  const x1 = Number(line.x1);
+  const y1 = Number(line.y1);
+  const x2 = Number(line.x2);
+  const y2 = Number(line.y2);
+  if (![x1, y1, x2, y2].every(Number.isFinite)) return null;
+  return JSON.stringify({ date: String(date), x1, y1, x2, y2 });
+}
+
+export function unpackDailyLine(raw, date) {
+  if (typeof raw !== "string" || !date) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || data.date !== String(date)) return null;
+  const line = {
+    x1: Number(data.x1),
+    y1: Number(data.y1),
+    x2: Number(data.x2),
+    y2: Number(data.y2),
+  };
+  if (![line.x1, line.y1, line.x2, line.y2].every(Number.isFinite)) return null;
+  return line;
+}
+
 export function summarizeScore(score) {
   if (!score) {
-    return { hero: "—", line: "Drag a line across the field.", tone: "idle" };
+    return { hero: "—", line: "Gold one side. Teal the other.", tone: "idle" };
   }
   if (score.reason === "draw a longer line") {
     return { hero: "—", line: "Draw a longer line.", tone: "idle" };

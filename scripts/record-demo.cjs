@@ -267,7 +267,9 @@ async function main() {
   });
   const mixed = await readState(page);
   if (mixed.mixed < 1) throw new Error("mixed drag did not mark tokens");
-  if (mixed.washOpacity > 0.05) throw new Error(`mixed wash is visible (${mixed.washOpacity})`);
+  if (mixed.washOpacity < 0.1 || mixed.washOpacity > 0.3) {
+    throw new Error(`mixed wash should be a faint split (${mixed.washOpacity})`);
+  }
   if (mixed.line !== "still mixed") throw new Error(`mixed line is ${mixed.line}`);
   if ((await page.evaluate(() => window.scrollY)) !== scrollBefore) {
     throw new Error("dragging the field scrolled the page");

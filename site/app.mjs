@@ -1,9 +1,13 @@
 import {
+  DAILY_LINE_KEY,
+  canDraw,
   clipLineToField,
   generatePractice,
   generateToday,
+  packDailyLine,
   scoreLine,
   summarizeScore,
+  unpackDailyLine,
   washPolygons,
 } from "./keep-apart.mjs";
 
@@ -44,6 +48,7 @@ function loadToday() {
   practiceBtn.setAttribute("aria-pressed", "false");
   whenEl.textContent = `${formatDate(pasture.date)} (UTC)`;
   drawTokens();
+  recallLine();
   renderLine();
 }
 
@@ -139,7 +144,7 @@ function renderLine() {
   const summary = summarizeScore(score);
   stage.dataset.tone = line ? summary.tone : "idle";
   hero.textContent = line ? summary.hero : "—";
-  lineEl.textContent = line ? summary.line : "Drag a line across the field.";
+  lineEl.textContent = summary.line;
 
   const mixed = mixedIds(score);
   for (const c of tokensLayer.querySelectorAll(".token, .halo")) {
@@ -163,7 +168,39 @@ function renderLine() {
   paintWashes(score);
 }
 
+function rememberLine() {
+  if (mode !== "today" || !pasture || !line) return;
+  const score = currentScore();
+  if (!score || score.reason === "draw a longer line") return;
+  const packed = packDailyLine(pasture.date, line);
+  if (!packed) return;
+  try {
+    localStorage.setItem(DAILY_LINE_KEY, packed);
+  } catch {
+    /* this browser can refuse storage */
+  }
+}
+
+function forgetLine() {
+  try {
+    localStorage.removeItem(DAILY_LINE_KEY);
+  } catch {
+    /* this browser can refuse storage */
+  }
+}
+
+function recallLine() {
+  if (mode !== "today" || !pasture) return;
+  try {
+    const saved = unpackDailyLine(localStorage.getItem(DAILY_LINE_KEY), pasture.date);
+    if (saved) line = saved;
+  } catch {
+    /* this browser can refuse storage */
+  }
+}
+
 function startDrag(event) {
+  if (!canDraw(currentScore())) return;
   const isTouch = event.pointerType === "touch";
   if (!isTouch && event.button != null && event.button !== 0) return;
   event.preventDefault();
@@ -202,11 +239,13 @@ function endDrag(event) {
   drag = null;
   document.documentElement.classList.remove("is-drawing");
   renderLine();
+  rememberLine();
 }
 
 svg.addEventListener(
   "pointerdown",
   (event) => {
+    if (!canDraw(currentScore())) return;
     try {
       svg.setPointerCapture(event.pointerId);
     } catch {
@@ -228,6 +267,7 @@ practiceBtn.addEventListener("click", loadPractice);
 clearBtn.addEventListener("click", () => {
   line = null;
   drag = null;
+  if (mode === "today") forgetLine();
   renderLine();
 });
 

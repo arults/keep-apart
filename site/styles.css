@@ -231,8 +231,13 @@ h1 {
   opacity: 0;
 }
 
+.stage[data-tone="mixed"] .wash-a { opacity: 0.18; fill: var(--gold); }
+.stage[data-tone="mixed"] .wash-b { opacity: 0.18; fill: var(--teal); }
+
 .stage[data-tone="clear"] .wash-a { opacity: 0.5; fill: var(--gold); }
 .stage[data-tone="clear"] .wash-b { opacity: 0.5; fill: var(--teal); }
+
+.stage[data-tone="clear"] #field { cursor: default; }
 
 .honest {
   margin: 4px 0 0;

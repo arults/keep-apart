@@ -7,16 +7,19 @@ import {
   FIELD,
   TOKEN_RADIUS,
   addUtcDays,
+  canDraw,
   clipLineToField,
   generatePasture,
   generatePractice,
   generateToday,
+  packDailyLine,
   scoreLine,
   seedFromKey,
   signedDistance,
   splitField,
   summarizeScore,
   todayKey,
+  unpackDailyLine,
   utcDateString,
   washPolygons,
 } from "../lib/keep-apart.mjs";
@@ -103,7 +106,9 @@ test("a short scribble is not a solve", () => {
   assert.equal(score.reason, "draw a longer line");
   assert.equal(summarizeScore(score).hero, "—");
   assert.equal(summarizeScore(score).line, "Draw a longer line.");
-  assert.equal(summarizeScore(null).line, "Drag a line across the field.");
+  assert.equal(summarizeScore(null).line, "Gold one side. Teal the other.");
+  assert.equal(canDraw(null), true);
+  assert.equal(canDraw(score), true);
   assert.equal(washPolygons(score, { x: t.x, y: t.y }, { x: t.x + 0.2, y: t.y }), null);
 });
 
@@ -277,4 +282,32 @@ test("the page keeps pinch zoom and does not call the run official", () => {
   assert.doesNotMatch(app, /skip complex polygons/);
   assert.match(css, /touch-action:\s*none/);
   assert.match(css, /\.stage\[data-tone="clear"\] \.wash-a \{ opacity: 0\.[3-9]/);
+  assert.match(css, /\.stage\[data-tone="mixed"\] \.wash-a \{ opacity: 0\.18/);
+  assert.match(html, /Gold one side\. Teal the other\./);
+  assert.match(app, /canDraw/);
+});
+
+test("today's line is kept for that UTC day only", () => {
+  const line = { x1: 10, y1: 4, x2: 90, y2: 58 };
+  const packed = packDailyLine("2026-11-30", line);
+  assert.deepEqual(unpackDailyLine(packed, "2026-11-30"), line);
+  assert.equal(unpackDailyLine(packed, "2026-12-01"), null);
+  assert.equal(unpackDailyLine("{", "2026-11-30"), null);
+  assert.equal(unpackDailyLine(null, "2026-11-30"), null);
+  assert.equal(packDailyLine("2026-11-30", { x1: 1, y1: 2, x2: "no", y2: 4 }), null);
+});
+
+test("a solved line stays, and a mixed line can be drawn again", () => {
+  const pasture = generatePasture("keep-apart:2026-11-30");
+  const sep = pasture.separator;
+  const solved = scoreLine(
+    pasture.tokens,
+    { x: sep.x1, y: sep.y1 },
+    { x: sep.x2, y: sep.y2 }
+  );
+  assert.equal(canDraw(solved), false);
+  const herd = pasture.tokens.filter((t) => t.group === "a");
+  const mixed = scoreLine(pasture.tokens, herd[0], herd[Math.min(2, herd.length - 1)]);
+  assert.equal(mixed.ok, false);
+  assert.equal(canDraw(mixed), true);
 });
