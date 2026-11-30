@@ -272,6 +272,7 @@ test("the page keeps pinch zoom and does not call the run official", () => {
   assert.equal(html.includes("maximum-scale"), false);
   assert.equal(html.includes("official run"), false);
   assert.match(html, /Watch a short run/);
+  assert.match(html, /This is a local preview, not a published Reddit app\./);
   assert.match(app, /washPolygons/);
   assert.doesNotMatch(app, /skip complex polygons/);
   assert.match(css, /touch-action:\s*none/);

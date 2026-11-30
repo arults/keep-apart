@@ -269,11 +269,39 @@ h1 {
   .stage { width: 100%; }
 }
 
-@media (max-height: 820px) {
-  main { gap: 10px; padding-top: 14px; padding-bottom: 14px; }
-  .hero { font-size: clamp(40px, 8vw, 68px); }
-  .stage[data-tone="clear"] .hero { font-size: clamp(32px, 6.4vw, 56px); }
-  .line { margin: 4px 0 8px; }
+@media (max-height: 860px) and (min-width: 701px) {
+  body { align-items: center; }
+
+  main {
+    width: min(600px, calc(100% - 48px));
+    gap: 8px;
+    padding: 12px 0 10px;
+  }
+
+  h1 { font-size: 20px; }
+  .tag { margin-top: 2px; font-size: 14px; }
+
+  .hero,
+  .stage[data-tone="idle"] .hero,
+  .stage[data-tone="mixed"] .hero {
+    font-size: clamp(36px, 5.2vw, 56px);
+  }
+
+  .stage[data-tone="clear"] .hero {
+    font-size: clamp(30px, 4.6vw, 48px);
+  }
+
+  .line { margin: 2px 0 6px; }
+  .field-wrap { padding: 6px; }
+  .honest { margin: 0; }
+}
+
+@media (max-height: 820px) and (max-width: 700px) {
+  main { gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+  .hero,
+  .stage[data-tone="idle"] .hero { font-size: clamp(36px, 12vw, 56px); }
+  .stage[data-tone="clear"] .hero { font-size: clamp(30px, 10vw, 48px); }
+  .line { margin: 2px 0 8px; }
 }
 
 @media (max-height: 520px) {
