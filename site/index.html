@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Keep Apart</title>
     <meta name="description" content="Each day, one line keeps the two sides apart." />
     <link rel="stylesheet" href="./styles.css" />
@@ -32,7 +32,7 @@
             aria-label="Today's field. Drag to draw a straight line."
           >
             <rect class="ground" x="0" y="0" width="100" height="62" rx="3.2"></rect>
-            <g id="sides"></g>
+            <g id="sides" aria-hidden="true"></g>
             <g id="tokens"></g>
             <line id="fence" x1="0" y1="0" x2="0" y2="0" hidden></line>
           </svg>
@@ -42,7 +42,7 @@
       <p class="honest">
         This is a local preview, not a published Reddit app. Today's field follows the UTC day.
       </p>
-      <p class="honest"><a href="./demo.mp4">Watch the official run</a></p>
+      <p class="honest"><a href="./demo.mp4">Watch a short run</a></p>
     </main>
     <script type="module" src="./app.mjs"></script>
   </body>

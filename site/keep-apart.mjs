@@ -109,27 +109,32 @@ export function scoreLine(tokens, a, b) {
 
   const left = mixedIf(true);
   const right = mixedIf(false);
-  const best = left.mixed <= right.mixed ? left : right;
+  // Tie goes to "positive side is gold" so the wash does not flicker.
+  const aPositive = left.mixed <= right.mixed;
+  const best = aPositive ? left : right;
   return {
     mixed: best.mixed,
     onLine: best.onLine,
     sides,
     ok: best.mixed === 0,
+    aPositive,
     reason: best.mixed === 0 ? "all apart" : "",
   };
 }
 
 export function summarizeScore(score) {
-  if (!score || score.reason === "draw a longer line") {
-    return { hero: "—", line: "Draw a line across the field.", tone: "idle" };
+  if (!score) {
+    return { hero: "—", line: "Drag a line across the field.", tone: "idle" };
+  }
+  if (score.reason === "draw a longer line") {
+    return { hero: "—", line: "Draw a longer line.", tone: "idle" };
   }
   if (score.ok) {
     return { hero: "All apart", line: "The two sides are apart.", tone: "clear" };
   }
-  const n = score.mixed;
   return {
-    hero: String(n),
-    line: n === 1 ? "still mixed" : "still mixed",
+    hero: String(score.mixed),
+    line: "still mixed",
     tone: "mixed",
   };
 }
@@ -333,6 +338,121 @@ export function clipLineToField(a, b, field = FIELD) {
     }
   }
   return { x1: best[0].x, y1: best[0].y, x2: best[1].x, y2: best[1].y };
+}
+
+function boundaryPosition(p, field) {
+  const W = field.width;
+  const H = field.height;
+  const eps = 0.12;
+  const x = Math.min(W, Math.max(0, p.x));
+  const y = Math.min(H, Math.max(0, p.y));
+  const onTop = Math.abs(p.y) <= eps;
+  const onRight = Math.abs(p.x - W) <= eps;
+  const onBottom = Math.abs(p.y - H) <= eps;
+  const onLeft = Math.abs(p.x) <= eps;
+  if (onTop) return x;
+  if (onRight) return W + y;
+  if (onBottom) return W + H + (W - x);
+  if (onLeft) return 2 * W + H + (H - y);
+  const dTop = Math.abs(p.y);
+  const dRight = Math.abs(p.x - W);
+  const dBottom = Math.abs(p.y - H);
+  const dLeft = Math.abs(p.x);
+  const nearest = Math.min(dTop, dRight, dBottom, dLeft);
+  if (nearest > 0.6) return null;
+  if (nearest === dTop) return x;
+  if (nearest === dRight) return W + y;
+  if (nearest === dBottom) return W + H + (W - x);
+  return 2 * W + H + (H - y);
+}
+
+/**
+ * Split the field rectangle into the two half-planes of the infinite line a-b.
+ * `positive` is the side where signed distance is greater than zero.
+ */
+export function splitField(a, b, field = FIELD) {
+  const clipped = clipLineToField(a, b, field);
+  if (!clipped) return null;
+  const W = field.width;
+  const H = field.height;
+  const corners = [
+    { x: 0, y: 0 },
+    { x: W, y: 0 },
+    { x: W, y: H },
+    { x: 0, y: H },
+  ];
+  const pts = corners.map((c) => ({
+    x: c.x,
+    y: c.y,
+    s: boundaryPosition(c, field),
+    kind: "corner",
+  }));
+  for (const hit of [
+    { x: clipped.x1, y: clipped.y1 },
+    { x: clipped.x2, y: clipped.y2 },
+  ]) {
+    const s = boundaryPosition(hit, field);
+    if (s == null) return null;
+    const existing = pts.find(
+      (p) => Math.hypot(p.x - hit.x, p.y - hit.y) < 0.2 || Math.abs(p.s - s) < 0.2
+    );
+    if (existing) existing.kind = "cut";
+    else pts.push({ x: hit.x, y: hit.y, s, kind: "cut" });
+  }
+  pts.sort((p, q) => p.s - q.s);
+  const cuts = pts.filter((p) => p.kind === "cut");
+  if (cuts.length !== 2) return null;
+
+  function chain(from, to) {
+    const start = pts.indexOf(from);
+    const out = [];
+    for (let k = 0; k <= pts.length; k++) {
+      const p = pts[(start + k) % pts.length];
+      out.push({ x: p.x, y: p.y });
+      if (k > 0 && p === to) break;
+    }
+    return out;
+  }
+
+  function sideOf(poly) {
+    let twice = 0;
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      const cross = p.x * q.y - q.x * p.y;
+      twice += cross;
+      cx += (p.x + q.x) * cross;
+      cy += (p.y + q.y) * cross;
+    }
+    if (Math.abs(twice) < 1e-6) return 0;
+    return signedDistance({ x: cx / (3 * twice), y: cy / (3 * twice) }, a, b);
+  }
+
+  const chainA = chain(cuts[0], cuts[1]);
+  const chainB = chain(cuts[1], cuts[0]);
+  let dA = sideOf(chainA);
+  let dB = sideOf(chainB);
+  if (dA === 0 && dB === 0) return null;
+  if (dA === 0) dA = -Math.sign(dB) || -1;
+  if (dB === 0) dB = -Math.sign(dA) || -1;
+  const positive = dA > 0 ? chainA : chainB;
+  const negative = dA > 0 ? chainB : chainA;
+  return { positive, negative, clipped };
+}
+
+/**
+ * Gold and teal halves for the better reading of this line.
+ * A short scribble has no wash. `solved` is true only when the sides are apart.
+ */
+export function washPolygons(score, a, b, field = FIELD) {
+  if (!score || score.reason === "draw a longer line" || !Array.isArray(score.sides)) return null;
+  const split = splitField(a, b, field);
+  if (!split) return null;
+  const gold = score.aPositive ? split.positive : split.negative;
+  const teal = score.aPositive ? split.negative : split.positive;
+  return { gold, teal, clipped: split.clipped, solved: score.ok === true };
 }
 
 function segmentIntersection(a, b, c, d, infiniteAB) {

@@ -13,6 +13,7 @@ The preview website is a local, playable first slice of the same daily field. It
 ## What is live
 
 - The generator, the line rule, the tests, and the public playable preview: https://keepapart.vercel.app/
+- A short preview recording of a run: https://keepapart.vercel.app/demo.mp4
 - Today's field is the same for everyone on the same UTC day.
 - The source repository: https://github.com/arults/keep-apart
 
@@ -29,7 +30,7 @@ The preview website is a local, playable first slice of the same daily field. It
 2. Drag a straight line across the field. A very short scribble is not a line.
 3. A token on the line is not apart.
 4. The two sides of the line can be assigned either way; the reading that leaves fewer tokens mixed is used.
-5. If any token is still mixed, the large result is that count. If none are, it says "All apart".
+5. If any token is still mixed, the large result is that count and those tokens glow. If none are, it says "All apart" and the field itself splits: gold on one side, teal on the other.
 
 ## Run the preview
 
@@ -48,6 +49,10 @@ Open http://127.0.0.1:8789/ — drag a line across today's field. Use "Try anoth
 2. Playtest in a subreddit with fewer than 200 members.
 3. Do not publish to app review unless official guidance at filing time says otherwise. The current official rule is not to publish to app review.
 4. Add a judges' test post in a public subreddit with fewer than 200 members, and the unique app link, only when those are real.
+
+## Record the short run
+
+`npm run demo` plays today's field in Chrome and writes `site/demo.mp4`. It needs ffmpeg and `playwright-core` (`npm install --no-save playwright-core`, then `node node_modules/playwright-core/cli.js install ffmpeg`). Start the preview first with `npm run site`. The clip is a local preview, not an official run.
 
 ## Tests
 

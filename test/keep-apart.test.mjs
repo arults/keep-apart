@@ -14,9 +14,11 @@ import {
   scoreLine,
   seedFromKey,
   signedDistance,
+  splitField,
   summarizeScore,
   todayKey,
   utcDateString,
+  washPolygons,
 } from "../lib/keep-apart.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -100,6 +102,9 @@ test("a short scribble is not a solve", () => {
   assert.equal(score.ok, false);
   assert.equal(score.reason, "draw a longer line");
   assert.equal(summarizeScore(score).hero, "—");
+  assert.equal(summarizeScore(score).line, "Draw a longer line.");
+  assert.equal(summarizeScore(null).line, "Drag a line across the field.");
+  assert.equal(washPolygons(score, { x: t.x, y: t.y }, { x: t.x + 0.2, y: t.y }), null);
 });
 
 test("a wrong line through one herd leaves tokens mixed", () => {
@@ -143,4 +148,132 @@ test("seedFromKey is stable", () => {
 test("tokens have a consistent radius", () => {
   const pasture = generateToday(new Date("2026-11-29T16:00:00Z"));
   assert.ok(pasture.tokens.every((t) => t.r === TOKEN_RADIUS));
+});
+
+function polygonArea(poly) {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
+function pointInPoly(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const crosses = (yi > p.y) !== (yj > p.y);
+    if (!crosses) continue;
+    const xAt = ((xj - xi) * (p.y - yi)) / (yj - yi) + xi;
+    if (p.x < xAt) inside = !inside;
+  }
+  return inside;
+}
+
+function assertPartition(split, label) {
+  assert.ok(split, label);
+  assert.ok(split.positive.length >= 3, label);
+  assert.ok(split.negative.length >= 3, label);
+  const area = polygonArea(split.positive) + polygonArea(split.negative);
+  assert.ok(Math.abs(area - FIELD.width * FIELD.height) < 1.5, `${label} area ${area}`);
+}
+
+test("a horizontal line splits the field into two halves", () => {
+  const split = splitField({ x: -10, y: 31 }, { x: 110, y: 31 });
+  assertPartition(split, "horizontal");
+  const sample = { x: 50, y: 10 };
+  assert.ok(signedDistance(sample, { x: -10, y: 31 }, { x: 110, y: 31 }) > 0);
+  assert.equal(pointInPoly(sample, split.positive), true);
+  assert.equal(pointInPoly({ x: 50, y: 50 }, split.negative), true);
+  assert.equal(pointInPoly(sample, split.negative), false);
+});
+
+test("a vertical line keeps left and right apart", () => {
+  const split = splitField({ x: 40, y: -5 }, { x: 40, y: 80 });
+  assertPartition(split, "vertical");
+  assert.equal(pointInPoly({ x: 10, y: 30 }, split.negative), true);
+  assert.equal(pointInPoly({ x: 80, y: 30 }, split.positive), true);
+});
+
+test("a real solve paints gold and teal on the matching sides", () => {
+  const pasture = generatePasture("keep-apart:2026-11-29");
+  const sep = pasture.separator;
+  const a = { x: sep.x1, y: sep.y1 };
+  const b = { x: sep.x2, y: sep.y2 };
+  const score = scoreLine(pasture.tokens, a, b);
+  assert.equal(score.ok, true);
+  assert.equal(score.aPositive, true);
+  const wash = washPolygons(score, a, b);
+  assert.equal(wash.solved, true);
+  assertPartition({ positive: wash.gold, negative: wash.teal }, "solve wash");
+  for (const token of pasture.tokens) {
+    const onGold = pointInPoly(token, wash.gold);
+    const onTeal = pointInPoly(token, wash.teal);
+    assert.equal(onGold, token.group === "a", token.id);
+    assert.equal(onTeal, token.group === "b", token.id);
+  }
+
+  const flipped = scoreLine(pasture.tokens, b, a);
+  assert.equal(flipped.ok, true);
+  assert.equal(flipped.aPositive, false);
+  const washFlip = washPolygons(flipped, b, a);
+  assert.equal(washFlip.solved, true);
+  for (const token of pasture.tokens) {
+    assert.equal(pointInPoly(token, washFlip.gold), token.group === "a", `flip ${token.id}`);
+    assert.equal(pointInPoly(token, washFlip.teal), token.group === "b", `flip ${token.id}`);
+  }
+});
+
+test("a year of solves puts each group on its own wash", () => {
+  let start = "2026-11-11";
+  for (let i = 0; i < 365; i++) {
+    const iso = addUtcDays(start, i);
+    const pasture = generatePasture(`keep-apart:${iso}`);
+    const sep = pasture.separator;
+    const a = { x: sep.x1, y: sep.y1 };
+    const b = { x: sep.x2, y: sep.y2 };
+    const score = scoreLine(pasture.tokens, a, b);
+    const wash = washPolygons(score, a, b);
+    assert.equal(wash && wash.solved, true, iso);
+    assertPartition({ positive: wash.gold, negative: wash.teal }, iso);
+    for (const token of pasture.tokens) {
+      assert.equal(pointInPoly(token, wash.gold), token.group === "a", `${iso} ${token.id}`);
+      assert.equal(pointInPoly(token, wash.teal), token.group === "b", `${iso} ${token.id}`);
+    }
+  }
+});
+
+test("a wrong line still splits the field but is not a solve", () => {
+  const pasture = generatePasture("keep-apart:2026-11-29");
+  const herd = pasture.tokens.filter((t) => t.group === "a");
+  const a = herd[0];
+  const b = herd[Math.min(2, herd.length - 1)];
+  const score = scoreLine(pasture.tokens, a, b);
+  const wash = washPolygons(score, a, b);
+  assert.equal(score.ok, false);
+  assert.equal(wash.solved, false);
+  assertPartition({ positive: wash.gold, negative: wash.teal }, "mixed wash");
+  const misplaced = pasture.tokens.filter((token) => {
+    const onGold = pointInPoly(token, wash.gold);
+    return token.group === "a" ? !onGold : onGold;
+  });
+  assert.ok(misplaced.length >= 1);
+});
+
+test("the page keeps pinch zoom and does not call the run official", () => {
+  const html = readFileSync(join(root, "site", "index.html"), "utf8");
+  const app = readFileSync(join(root, "site", "app.mjs"), "utf8");
+  const css = readFileSync(join(root, "site", "styles.css"), "utf8");
+  assert.equal(html.includes("maximum-scale"), false);
+  assert.equal(html.includes("official run"), false);
+  assert.match(html, /Watch a short run/);
+  assert.match(app, /washPolygons/);
+  assert.doesNotMatch(app, /skip complex polygons/);
+  assert.match(css, /touch-action:\s*none/);
+  assert.match(css, /\.stage\[data-tone="clear"\] \.wash-a \{ opacity: 0\.[3-9]/);
 });
