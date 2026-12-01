@@ -9,6 +9,12 @@ import {
   addUtcDays,
   canDraw,
   clipLineToField,
+  countsAsTry,
+  packDailyTries,
+  recordTry,
+  resultText,
+  solvedInTries,
+  unpackDailyTries,
   generatePasture,
   generatePractice,
   generateToday,
@@ -295,6 +301,38 @@ test("today's line is kept for that UTC day only", () => {
   assert.equal(unpackDailyLine("{", "2026-11-30"), null);
   assert.equal(unpackDailyLine(null, "2026-11-30"), null);
   assert.equal(packDailyLine("2026-11-30", { x1: 1, y1: 2, x2: "no", y2: 4 }), null);
+});
+
+test("a short tap is not a try and a real drag is", () => {
+  const start = { x: 10, y: 10 };
+  assert.equal(countsAsTry(start, { x: 10.2, y: 10 }), false);
+  assert.equal(countsAsTry(start, { x: 13.9, y: 10 }), false);
+  assert.equal(countsAsTry(start, { x: 14, y: 10 }), true);
+  assert.equal(countsAsTry(start, { x: 40, y: 30 }), true);
+  assert.equal(countsAsTry(null, start), false);
+
+  const tap = recordTry(2, "today", start, { x: 12, y: 11 });
+  assert.equal(tap.counted, false);
+  assert.equal(tap.tries, 2);
+  const drag = recordTry(2, "today", start, { x: 30, y: 20 });
+  assert.equal(drag.counted, true);
+  assert.equal(drag.tries, 3);
+  const practice = recordTry(2, "practice", start, { x: 30, y: 20 });
+  assert.equal(practice.counted, false);
+  assert.equal(practice.tries, 2);
+});
+
+test("today's try count resets on the next UTC day", () => {
+  const packed = packDailyTries("2026-12-01", 3);
+  assert.equal(unpackDailyTries(packed, "2026-12-01"), 3);
+  assert.equal(unpackDailyTries(packed, "2026-12-02"), 0);
+  assert.equal(unpackDailyTries("nope", "2026-12-01"), 0);
+  assert.equal(unpackDailyTries(null, "2026-12-01"), 0);
+  assert.equal(solvedInTries(1), "Solved in 1 try");
+  assert.equal(solvedInTries(3), "Solved in 3 tries");
+  const text = resultText("2026-12-01", 3);
+  assert.equal(text, "Keep Apart 2026-12-01 — Solved in 3 tries");
+  assert.equal(text.includes("http"), false);
 });
 
 test("a solved line stays, and a mixed line can be drawn again", () => {

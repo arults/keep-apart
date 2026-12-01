@@ -31,7 +31,7 @@ The preview website is a local, playable first slice of the same daily field. It
 3. A token on the line is not apart.
 4. The two sides of the line can be assigned either way; the reading that leaves fewer tokens mixed is used.
 5. While the line is still wrong, the field shows a faint split and the mixed tokens glow. The large result is that count.
-6. When none are mixed, it says "All apart" and the field splits fully: gold on one side, teal on the other. That line stays until you clear it. Today's line stays in this browser until the next UTC day.
+6. When none are mixed, it says "All apart" and the field splits fully: gold on one side, teal on the other. On today's field it also says how many tries that took. A short tap is not a try. "Try again" clears the line. That line stays until you clear it. Today's line and try count stay in this browser until the next UTC day. Practice does not change today's count.
 
 ## Run the preview
 

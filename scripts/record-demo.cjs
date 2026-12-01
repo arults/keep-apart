@@ -142,10 +142,10 @@ async function readState(page) {
   return page.evaluate(() => {
     const wash = document.querySelector(".wash-a");
     const style = wash ? getComputedStyle(wash) : null;
-    const buttons = [...document.querySelectorAll(".chip, .text")].map((el) => ({
-      id: el.id,
-      h: el.getBoundingClientRect().height,
-    }));
+      const buttons = [...document.querySelectorAll(".chip, .text")].filter((el) => !el.hidden).map((el) => ({
+        id: el.id,
+        h: el.getBoundingClientRect().height,
+      }));
     return {
       hero: document.getElementById("hero")?.textContent?.trim() || "",
       line: document.getElementById("line")?.textContent?.trim() || "",
@@ -288,7 +288,9 @@ async function main() {
   if (apart.washes !== 2) throw new Error(`expected two washes, saw ${apart.washes}`);
   if (apart.washOpacity < 0.3) throw new Error(`solve wash is too faint (${apart.washOpacity})`);
   if (apart.mixed !== 0) throw new Error("solve still marks mixed tokens");
-  if (apart.line !== "The two sides are apart.") throw new Error(apart.line);
+  if (!/^Solved in \d+ tries?$/.test(apart.line)) throw new Error(apart.line);
+  const copyH = await page.locator("#copy").evaluate((el) => el.getBoundingClientRect().height);
+  if (copyH < 44) throw new Error(`copy control is ${copyH}px`);
   await sleep(5200);
   await page.screenshot({ path: path.join(shotDir, "desktop-apart.png") });
 

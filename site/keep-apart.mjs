@@ -127,7 +127,60 @@ export function canDraw(score) {
   return !(score && score.ok);
 }
 
+/** Shorter than this is a tap, not a try. The line does not snap. */
+export const TRY_LENGTH = 4;
+
+export function countsAsTry(a, b) {
+  if (!a || !b) return false;
+  const dx = Number(b.x) - Number(a.x);
+  const dy = Number(b.y) - Number(a.y);
+  if (![dx, dy].every(Number.isFinite)) return false;
+  return Math.hypot(dx, dy) >= TRY_LENGTH;
+}
+
+/**
+ * Today's tries only. Practice never changes the count.
+ * A short tap does not add one. The next UTC day starts again at 0.
+ */
+export function recordTry(tries, mode, a, b) {
+  const current = Number.isInteger(tries) && tries >= 0 ? tries : 0;
+  if (mode !== "today" || !countsAsTry(a, b)) return { tries: current, counted: false };
+  return { tries: current + 1, counted: true };
+}
+
+export function solvedInTries(tries) {
+  const n = Number.isInteger(tries) && tries > 0 ? tries : 0;
+  if (n === 1) return "Solved in 1 try";
+  return `Solved in ${n} tries`;
+}
+
+/** Plain text a player can paste. No link. */
+export function resultText(date, tries) {
+  return `Keep Apart ${date} — ${solvedInTries(tries)}`;
+}
+
 export const DAILY_LINE_KEY = "keep-apart-line";
+export const DAILY_TRIES_KEY = "keep-apart-tries";
+
+export function packDailyTries(date, tries) {
+  const n = Number(tries);
+  if (!date || !Number.isInteger(n) || n < 0) return null;
+  return JSON.stringify({ date: String(date), tries: n });
+}
+
+export function unpackDailyTries(raw, date) {
+  if (typeof raw !== "string" || !date) return 0;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  if (!data || data.date !== String(date)) return 0;
+  const n = Number(data.tries);
+  if (!Number.isInteger(n) || n < 0) return 0;
+  return n;
+}
 
 /** Remember one line for this UTC day. A later day does not read it. */
 export function packDailyLine(date, line) {

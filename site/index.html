@@ -18,12 +18,15 @@
       <div class="row">
         <button type="button" class="chip" id="today" aria-pressed="true">Today</button>
         <button type="button" class="chip" id="practice">Try another</button>
-        <button type="button" class="text" id="clear">Clear the line</button>
+        <button type="button" class="chip" id="clear">Try again</button>
+        <button type="button" class="chip" id="copy" hidden>Copy</button>
       </div>
 
       <section class="stage" aria-live="polite">
-        <p class="hero" id="hero">—</p>
-        <p class="line" id="line">Gold one side. Teal the other.</p>
+        <div class="readout">
+          <p class="hero" id="hero">—</p>
+          <p class="line" id="line">Gold one side. Teal the other.</p>
+        </div>
         <div class="field-wrap" id="field-wrap">
           <svg
             id="field"

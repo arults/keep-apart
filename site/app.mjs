@@ -1,13 +1,20 @@
 import {
   DAILY_LINE_KEY,
+  DAILY_TRIES_KEY,
   canDraw,
   clipLineToField,
+  countsAsTry,
   generatePractice,
   generateToday,
   packDailyLine,
+  packDailyTries,
+  recordTry,
+  resultText,
   scoreLine,
+  solvedInTries,
   summarizeScore,
   unpackDailyLine,
+  unpackDailyTries,
   washPolygons,
 } from "./keep-apart.mjs";
 
@@ -22,12 +29,15 @@ const stage = document.querySelector(".stage");
 const todayBtn = document.getElementById("today");
 const practiceBtn = document.getElementById("practice");
 const clearBtn = document.getElementById("clear");
+const copyBtn = document.getElementById("copy");
 
 let pasture = null;
 let mode = "today";
 let practiceCount = 0;
 let drag = null;
 let line = null;
+let lineBefore = null;
+let tries = 0;
 
 function formatDate(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -48,6 +58,7 @@ function loadToday() {
   practiceBtn.setAttribute("aria-pressed", "false");
   whenEl.textContent = `${formatDate(pasture.date)} (UTC)`;
   drawTokens();
+  recallTries();
   recallLine();
   renderLine();
 }
@@ -144,7 +155,15 @@ function renderLine() {
   const summary = summarizeScore(score);
   stage.dataset.tone = line ? summary.tone : "idle";
   hero.textContent = line ? summary.hero : "—";
-  lineEl.textContent = summary.line;
+  const solvedToday = mode === "today" && score && score.ok && tries > 0;
+  lineEl.textContent = solvedToday ? solvedInTries(tries) : summary.line;
+  if (solvedToday) {
+    copyBtn.hidden = false;
+    copyBtn.dataset.result = resultText(pasture.date, tries);
+  } else {
+    copyBtn.hidden = true;
+    delete copyBtn.dataset.result;
+  }
 
   const mixed = mixedIds(score);
   for (const c of tokensLayer.querySelectorAll(".token, .halo")) {
@@ -199,6 +218,27 @@ function recallLine() {
   }
 }
 
+function recallTries() {
+  tries = 0;
+  if (mode !== "today" || !pasture) return;
+  try {
+    tries = unpackDailyTries(localStorage.getItem(DAILY_TRIES_KEY), pasture.date);
+  } catch {
+    tries = 0;
+  }
+}
+
+function rememberTries() {
+  if (mode !== "today" || !pasture) return;
+  const packed = packDailyTries(pasture.date, tries);
+  if (!packed) return;
+  try {
+    localStorage.setItem(DAILY_TRIES_KEY, packed);
+  } catch {
+    /* this browser can refuse storage */
+  }
+}
+
 function startDrag(event) {
   if (!canDraw(currentScore())) return;
   const isTouch = event.pointerType === "touch";
@@ -207,6 +247,7 @@ function startDrag(event) {
   const p = svgPoint(event);
   if (!p) return;
   document.documentElement.classList.add("is-drawing");
+  lineBefore = line ? { x1: line.x1, y1: line.y1, x2: line.x2, y2: line.y2 } : null;
   drag = { x: p.x, y: p.y, pointerId: event.pointerId };
   line = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
   renderLine();
@@ -236,8 +277,22 @@ function endDrag(event) {
     const p = svgPoint(event);
     if (p) line = { x1: drag.x, y1: drag.y, x2: p.x, y2: p.y };
   }
+  const started = { x: drag.x, y: drag.y };
+  const finished = line ? { x: line.x2, y: line.y2 } : started;
   drag = null;
   document.documentElement.classList.remove("is-drawing");
+  if (!countsAsTry(started, finished)) {
+    line = lineBefore;
+    lineBefore = null;
+    renderLine();
+    return;
+  }
+  const outcome = recordTry(tries, mode, started, finished);
+  if (outcome.counted) {
+    tries = outcome.tries;
+    rememberTries();
+  }
+  lineBefore = null;
   renderLine();
   rememberLine();
 }
@@ -267,8 +322,23 @@ practiceBtn.addEventListener("click", loadPractice);
 clearBtn.addEventListener("click", () => {
   line = null;
   drag = null;
+  lineBefore = null;
   if (mode === "today") forgetLine();
   renderLine();
+});
+
+copyBtn.addEventListener("click", async () => {
+  const text = copyBtn.dataset.result;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    copyBtn.textContent = "Copied";
+  } catch {
+    copyBtn.textContent = "Copy";
+  }
+  window.setTimeout(() => {
+    copyBtn.textContent = "Copy";
+  }, 1200);
 });
 
 loadToday();
